@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gramseva-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gramseva}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gramseva_password}
+      POSTGRES_DB: ${POSTGRES_DB:-gramseva_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gramseva} -d ${POSTGRES_DB:-gramseva_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: gramseva-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: gramseva-n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: gramseva-fastapi
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-gramseva}:${POSTGRES_PASSWORD:-gramseva_password}@postgres:5432/${POSTGRES_DB:-gramseva_db}
+      OLLAMA_BASE_URL: http://ollama:11434
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/gramseva-events
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    container_name: gramseva-web
+    ports:
+      - "3000:3000"
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  ollama_data:
+  n8n_data:

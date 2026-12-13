@@ -1,0 +1,6 @@
+{
+  "name": "GramSeva AI",
+  "description": "AI-Powered Smart Gram Panchayat Digital Service Platform for citizens, staff, and administrators.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

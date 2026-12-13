@@ -1,0 +1,56 @@
+{
+  "name": "GramSeva AI - Application Status Notification Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gramseva-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "GramSeva Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.event}}",
+              "operation": "equals",
+              "value2": "application.status_changed"
+            }
+          ]
+        }
+      },
+      "id": "event-router",
+      "name": "Check Status Change Event",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json;\nconst data = payload.data || {};\nreturn [{ json: {\n  tracking_id: data.tracking_id,\n  notification_text: `GramSeva AI Update: Application ${data.tracking_id} moved from ${data.old_status} to ${data.new_status}. Remarks: ${data.remarks || 'None'}`,\n  processed_at: new Date().toISOString()\n}}];"
+      },
+      "id": "format-notification",
+      "name": "Format Citizen Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, 220]
+    }
+  ],
+  "connections": {
+    "GramSeva Webhook Trigger": {
+      "main": [[{ "node": "Check Status Change Event", "type": "main", "index": 0 }]]
+    },
+    "Check Status Change Event": {
+      "main": [[{ "node": "Format Citizen Notification", "type": "main", "index": 0 }], []]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
