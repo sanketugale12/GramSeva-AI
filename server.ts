@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
-import { createServer as createViteServer } from 'vite';
 import { getDb } from './server/db.ts';
 import {
   hashPassword,
@@ -2199,6 +2198,8 @@ async function startServer() {
   const port = Number(process.env.PORT || 3000);
 
   if (process.env.NODE_ENV !== 'production') {
+    const vitePkg = 'vite';
+    const { createServer: createViteServer } = (await import(vitePkg)) as typeof import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
