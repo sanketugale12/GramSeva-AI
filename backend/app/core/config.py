@@ -1,3 +1,4 @@
+import os
 import secrets
 from functools import lru_cache
 from pydantic_settings import BaseSettings
@@ -14,7 +15,7 @@ class Settings(BaseSettings):
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "llama3.2"
     OLLAMA_EMBED_MODEL: str = "nomic-embed-text"
-    CHROMA_PERSIST_DIR: str = "./chroma_data"
+    CHROMA_PERSIST_DIR: str = "/tmp/chroma_data" if os.environ.get("VERCEL") else "./chroma_data"
 
     N8N_WEBHOOK_URL: str = ""
     OPENCLAW_GATEWAY_URL: str = ""

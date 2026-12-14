@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { type Express } from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
@@ -34,9 +35,22 @@ import {
 import { executeMcpTool, MCP_TOOLS } from './server/mcp.ts';
 import { dispatchN8nWebhook } from './server/automation.ts';
 
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+function getUploadsDir(): string {
+  if (process.env.GRAMSEVA_UPLOADS_DIR) {
+    return path.resolve(process.env.GRAMSEVA_UPLOADS_DIR);
+  }
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), 'gramseva-uploads');
+  }
+  return path.resolve(process.cwd(), 'uploads');
+}
+
+function ensureUploadsDir(): string {
+  const dir = getUploadsDir();
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
 }
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -49,7 +63,7 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
+    destination: (_req, _file, cb) => cb(null, ensureUploadsDir()),
     filename: (_req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase().replace(/[^a-z0-9.]/g, '');
       cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
@@ -109,8 +123,12 @@ function isValidEmail(email: string): boolean {
 }
 
 export function createApp(): Express {
-  getDb(); // Initialize schema & demo data on boot
   const app = express();
+
+  app.use('/api', (_req, _res, next) => {
+    getDb(); // Initialize schema & demo data lazily on first API request
+    next();
+  });
 
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -1150,8 +1168,9 @@ export function createApp(): Express {
       res.status(403).json({ detail: 'Access denied.' });
       return;
     }
-    const resolved = path.resolve(UPLOADS_DIR, doc.stored_filename);
-    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+    const uploadsDir = getUploadsDir();
+    const resolved = path.resolve(uploadsDir, doc.stored_filename);
+    if (!resolved.startsWith(uploadsDir + path.sep) || !fs.existsSync(resolved)) {
       res.status(404).json({ detail: 'Stored file unavailable.' });
       return;
     }
@@ -2171,8 +2190,12 @@ export function createApp(): Express {
   return app;
 }
 
+export const app: Express = createApp();
+export default app;
+
 async function startServer() {
-  const app = createApp();
+  getDb();
+  ensureUploadsDir();
   const port = Number(process.env.PORT || 3000);
 
   if (process.env.NODE_ENV !== 'production') {
@@ -2183,10 +2206,12 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
   app.listen(port, '0.0.0.0', () => {
@@ -2194,9 +2219,11 @@ async function startServer() {
   });
 }
 
-// Start HTTP server when executed directly (skip when imported by tests)
+// Start HTTP server when executed directly (skip when imported by tests or Vercel)
 const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  !process.env.VERCEL &&
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 
 if (isDirectExecution) {
   startServer().catch((err) => {

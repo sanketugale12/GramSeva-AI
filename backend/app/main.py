@@ -47,13 +47,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-UPLOAD_DIR = os.path.abspath("./uploads")
+UPLOAD_DIR = os.path.abspath("/tmp/uploads" if os.environ.get("VERCEL") else "./uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 ALLOWED_MIME = {"application/pdf", "image/png", "image/jpeg", "text/plain"}
 
 
 @app.on_event("startup")
 def on_startup():
+    if os.environ.get("VERCEL") and not os.environ.get("DATABASE_URL"):
+        return
     Base.metadata.create_all(bind=engine)
 
 

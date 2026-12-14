@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 let dbInstance: DatabaseSync | null = null;
@@ -8,7 +9,9 @@ export function getDbPath(): string {
   if (process.env.GRAMSEVA_DB_PATH) {
     return process.env.GRAMSEVA_DB_PATH;
   }
-  const dataDir = path.resolve(process.cwd(), 'data');
+  const dataDir = process.env.VERCEL
+    ? path.join(os.tmpdir(), 'gramseva-data')
+    : path.resolve(process.cwd(), 'data');
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
